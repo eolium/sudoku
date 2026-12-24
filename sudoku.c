@@ -1,272 +1,229 @@
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
 #include <time.h>
-#include <assert.h>
+#include <string.h>
 
-struct sudoku_s {
-    int** arr;
+
+typedef struct {
     int taille;
     int taille_sqrt;
-    int nb_sudoku;
-};
-
-typedef struct sudoku_s sudoku;
+} grille_hidden;
 
 
-void reset_sudoku(sudoku* sudo) {
-    for (int i = 0; i < sudo->taille; i++) {
-        for (int j = 0; j < sudo->taille; j++) {
-            sudo->arr[i][j] = 0;
-        }
-    }
-}
 
-sudoku* create_sudoku(int taille_sqrt) {
+int** grille_create(int taille_sqrt) {
     int taille = taille_sqrt * taille_sqrt;
 
-    int** arr = (int**) malloc(sizeof(int*) * taille);
-    for (int i = 0; i < taille; i++) {
-        arr[i] = (int*) malloc(sizeof(int) * taille);
-    }
+    grille_hidden* gh = malloc(sizeof(grille_hidden) + taille * sizeof(int*));
 
-    sudoku* sudo = (sudoku*) malloc(sizeof(sudoku));
+    gh->taille = taille;
+    gh->taille_sqrt = taille_sqrt;
 
-    sudo->arr = arr;
-    sudo->taille = taille;
-    sudo->taille_sqrt = taille_sqrt;
+    int** arr = (int**) (gh + 1);
+    int* sous_arr = calloc(taille * taille, sizeof(int));
+    for (int i = 0; i < taille; i++)
+        arr[i] = sous_arr + i * taille;
 
-    reset_sudoku(sudo);
 
-    return sudo;
+    return arr;
 }
 
-void free_sudoku(sudoku* sudo) {
-    for (int i = 0; i < sudo->taille; i++) {
-        free(sudo->arr[i]);
-    }
-
-    free(sudo->arr);
-
-    free(sudo);
+void grille_free(int** arr) {
+    free(arr[0]);
+    free((grille_hidden*)arr - 1);
 }
 
-void sudoku_set(sudoku* sudo, int i, int j, int x) {
-    sudo->arr[i][j] = x;
+int grille_taille(int** arr) {
+    grille_hidden* gh = (grille_hidden*)arr - 1;
+    return gh->taille;
 }
 
-int sudoku_get(sudoku* sudo, int i, int j) {
-    if (i >= sudo->taille || j >= sudo->taille) {
-        printf("%d - %d\n", i, j);
-        assert(0);
-    }
-
-    return sudo->arr[i][j];
+int grille_taille_sqrt(int** arr) {
+    grille_hidden* gh = (grille_hidden*)arr - 1;
+    return gh->taille_sqrt;
 }
 
-void print_sudoku(sudoku* sudo) {
-    int x;
-
-    for (int j = 0; j < sudo->taille; j++) {
-        printf(" ");
-        for (int i = 0; i < sudo->taille-1; i++) {
-            x = sudoku_get(sudo, i, j);
-            if (x == 0) {
-                printf("  | ");
-            } else {
-                printf("%d | ", x);
-            }
+void grille_print(int** arr) {
+    printf("\n");
+    for (int i = 0; i < grille_taille(arr); i++) {
+        for (int j = 0; j < grille_taille(arr)-1; j++) {
+            if (arr[i][j] == 0) printf("   ");
+            else printf("%3d", arr[i][j]);
+            printf(" | ");
         }
-        x = sudoku_get(sudo, sudo->taille-1, j);
-        if (x != 0) {
-            printf("%d", x);
-        }
+        if (arr[i][grille_taille(arr)-1] != 0) printf("%3d", arr[i][grille_taille(arr)-1]);
+
         printf("\n");
-        for (int i = 0; i < 4*(sudo->taille+1)+2; i++) {
-            printf("-");
-        }
+        // 3n + 3(n-1) = 3(2n-1) = 6n-3
+        // +2 pour que ça soit plus joli
+        for (int j = 0; j < 6 * grille_taille(arr) - 1; j++) printf("-");
         printf("\n");
     }
-
     printf("\n");
 }
 
-bool case_valide(sudoku* sudo, int i, int j) {
-    int x = sudoku_get(sudo, i, j);
 
-    if (x == 0) {
-        return true;
+bool case_valide(int** arr, int i, int j) {
+    grille_hidden* gh = (grille_hidden*)arr - 1;
+
+    int x = arr[i][j];
+
+    // Une case vide est valide
+    if (x == 0) return true;
+
+    // Si la case apparait 2 fois dans une colonne/ligne, on renvoit false
+    for (int e = 0; e < grille_taille(arr); e++) {
+        if (e != i && arr[e][j] == x) return false;
+        if (e != j && arr[i][e] == x) return false;
     }
 
-
-    // On teste la colonne et la ligne
-    for (int e = 0; e < sudo->taille; e++) {
-        if (e != i && sudoku_get(sudo, e, j) == x) {
-            return false;
-        }
-
-        if (e != j && sudoku_get(sudo, i, e) == x) {
-            return false;
-        }
-    }
-
-    int n = (i / sudo->taille_sqrt) * sudo->taille_sqrt;
-    int p = (j / sudo->taille_sqrt) * sudo->taille_sqrt;
-
-    for (int a = 0; a < sudo->taille_sqrt; a++) {
-        for (int b = 0; b < sudo->taille_sqrt; b++) {
-            if (n+a != i && p+b != j && sudoku_get(sudo, n + a, p + b) == x) {
+    // On cherche maintenant un doublon dans le carré autour de la case
+    int n = (i / gh->taille_sqrt) * gh->taille_sqrt;
+    int p = (j / gh->taille_sqrt) * gh->taille_sqrt;
+    
+    for (int a = n; a < n + gh->taille_sqrt; a++)
+        for (int b = p; b < p + gh->taille_sqrt; b++)
+            if (a != i && b != j && arr[a][b] == x)
                 return false;
-            }
-        }
-    }
 
     return true;
 }
 
-bool sudoku_valide(sudoku* sudo) {
-    for (int i = 0; i < sudo->taille; i++) {
-        for (int j = 0; j < sudo->taille; j++) {
-            if (!case_valide(sudo, i, j)) {
+bool sudoku_valide(int** arr) {
+    for (int i = 0; i < grille_taille(arr); i++)
+        for (int j = 0; j < grille_taille(arr); j++)
+            if (!case_valide(arr, i, j))
                 return false;
-            }
-        }
-    }
 
     return true;
 }
 
-void progress_bar(int x, int fin) {
-    printf("[");
-    for (int i = 0; i <= x; i++) {
-        printf("=");
-    }
-    printf(">");
-    for (int i = x; i < fin; i++) {
-        printf(" ");
-    }
-    printf("]\n");
-}
 
-bool solve_sudoku_aux(sudoku* sudo, int i, int j) {
-    if (i >= sudo->taille-2 && j == sudo->taille-1) {
-        return true;
-    }
+bool sudoku_montecarlo_aux(int** arr, int i, int j) {
+    grille_hidden* gh = (grille_hidden*)arr - 1;
 
-    if (i >= sudo->taille) {
-        i = 0;
+    // Tant que la colonne est trop grande, on passe à la ligne suivante
+    while (i >= gh->taille) {
+        i-=gh->taille;
         j++;
-
-        printf("\e[1;1H\e[2J");
-        printf("%d\n", sudo->nb_sudoku);
-        progress_bar(i + j * sudo->taille, sudo->taille * sudo->taille);
-        print_sudoku(sudo);
     }
-
-    while (sudoku_get(sudo, i, j) != 0) {
+    
+    // On skip toutes les cases déjà remplies
+    while (i < gh->taille && j < gh->taille && arr[i][j] != 0) {
         i++;
-        if (i >= sudo->taille) {
+        if (i >= gh->taille) {
             i = 0;
             j++;
         }
     }
+    
+    // Si on est arrivé à la fin du sudoku, on sort
+    if (j >= gh->taille) {
+        return true;
+    }
+    
+    for (int k = 0; k < 1; k++) {
+        arr[i][j] = 1 + random() % gh->taille;
 
-    if (i >= sudo->taille) {
-        i = 0;
+        if (case_valide(arr, i, j) && sudoku_montecarlo_aux(arr, i+1, j))
+            return true;
+
+        arr[i][j] = 0;
+    }
+
+    return false;
+}
+
+
+bool solve_sudoku_aux(int** arr, int i, int j) {
+    // On tente un Monte-Carlo à chaque étape
+    if (sudoku_montecarlo_aux(arr, i, j)) return true;
+
+    grille_hidden* gh = (grille_hidden*)arr - 1;
+
+    // Tant que la colonne est trop grande, on passe à la ligne suivante
+    while (i >= gh->taille) {
+        i-=gh->taille;
         j++;
     }
-
-    if (!case_valide(sudo, i, j)) {
-        return false;
+    
+    // On skip toutes les cases déjà remplies
+    while (i < gh->taille && j < gh->taille && arr[i][j] != 0) {
+        i++;
+        if (i >= gh->taille) {
+            i = 0;
+            j++;
+        }
+    }
+    
+    // Si on est arrivé à la fin du sudoku, on sort
+    if (j >= gh->taille) {
+        return true;
     }
 
-    for (int x = 1; x <= sudo->taille; x++) {
-        sudoku_set(sudo, i, j, x);
+    // On teste tous les numéros possible de 1 à (gh->taille)
+    for (int x = 1; x <= gh->taille; x++) {
+        arr[i][j] = x;
 
-        if (!case_valide(sudo, i, j)) {
+        if (!case_valide(arr, i, j)) {
             continue;
         }
 
-        if (solve_sudoku_aux(sudo, i+1, j)) {
+        // Si un appel récursif fonctionne dans la boucle, on sort
+        if (solve_sudoku_aux(arr, i+1, j))
             return true;
-        }
     }
 
-    sudoku_set(sudo, i, j, 0);
 
+    // On a réussi à mettre aucune case, on retourne false
+    arr[i][j] = 0;
     return false;
 }
 
-bool solve_sudoku(sudoku* sudo) {
-    if (!solve_sudoku_aux(sudo, 0, 0)) {
-        return false;
-    }
 
-    for (int x = 1; x <= sudo->taille; x++) {
-        sudoku_set(sudo, sudo->taille-1, sudo->taille-1, x);
+bool solve_sudoku(int** arr) {
+    return solve_sudoku_aux(arr, 0, 0);
+}
 
-        if (case_valide(sudo, sudo->taille-1, sudo->taille-1)) {
-            break;
+
+int** read_grille(int taille_sqrt) {
+    int** grille = grille_create(taille_sqrt);
+    int taille = taille_sqrt * taille_sqrt;
+
+    for (int i = 0; i < taille; i++) {
+        for (int j = 0; j < taille; j++) {
+            scanf("%d ", &grille[i][j]);
         }
     }
 
-    return false;
+    return grille;
 }
 
-int main() {
+
+int main(int argc, char* argv[]) {
     srand(time(NULL));
 
+    if (argc != 2 && argc != 3) {
+        printf("Nombre d'arguments incorrect : ../sudoku {taille_sqrt = 3} [pretty_print = y]\n");
+        return 1;
+    }
+    int taille_sqrt = atoi(argv[1]);
 
-    sudoku* sudo = create_sudoku(3);
-    sudo->nb_sudoku = 0;
+    bool pretty_print = argc == 3 && strlen(argv[2]) == 1 && argv[2][0] == 'y';
 
-    while (true) {
-        reset_sudoku(sudo);
+    int** grille = read_grille(taille_sqrt);
+    solve_sudoku(grille);
 
-        /*for (int j = 0; j < sudo->taille; j++) {
-            for (int i = 0; i < sudo->taille; i++) {
-                scanf(" %d", &(sudo->arr[i][j]));
-            }
-        }
-
-        for (int i = 0; i < sudo->taille; i++) {
-            for (int j = 0; j < sudo->taille; j++) {
-                if (!case_valide(sudo, i, j)) {
-                    printf("%d - %d\n", i+1, j+1);
-                }
-            }
-        }
-
-        abort();*/
-
-        // On place quelques chifres pour générer le problème
-
-        int nb = 0;
-        while (nb < 1) {
-            int i = random() % sudo->taille;
-            int j = random() % sudo->taille;
-
-            sudoku_set(sudo, i, j, 1 + (random() % (sudo->taille+1)));
-
-            if (sudoku_valide(sudo)) {
-                nb++;
-            }
-            else {
-                reset_sudoku(sudo);
-                nb = 0;
-            }
-        }
-
-        if (solve_sudoku(sudo)) {
-            printf("Sudoku résolu !\n\n");
-        }
-
-        /*system("clear");
-        print_sudoku(sudo);
-        printf("%d\n", sudo->nb_sudoku);*/
-
-        sudo->nb_sudoku++;
+    
+    if (pretty_print)
+        grille_print(grille);
+    else {
+        for (int i = 0; i < taille_sqrt * taille_sqrt * taille_sqrt * taille_sqrt; i++)
+            printf("%d ", grille[0][i]);
+        printf("\n");
     }
 
-    free_sudoku(sudo);
+    grille_free(grille);
 }
