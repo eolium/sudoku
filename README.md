@@ -1,6 +1,6 @@
 # Solveur de sudoku en C
 
-Petit projet que j'ai réalisé en première année de prépa, un solveur de sudoku qui peut résoudre un 3x3 en 0.1s, grâce à un algorithme de retour sur trace.
+Petit projet que j'ai réalisé en première année de prépa, un solveur de sudoku n*n qui peut résoudre un 3x3 en 0.1s, grâce à un algorithme de retour sur trace.
 
 Je l'ai optimisé en deuxième année quand je suis retombé dessus par hasard, avec un algorithme de Monte-Carlo, qui est lancé à chaque étape.
 
